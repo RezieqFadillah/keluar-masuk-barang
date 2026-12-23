@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transfer Order — Laporan Barang Masuk</title>
+  <!-- SheetJS untuk membaca file .xlsx, .xls, dan .csv -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --navy: #1f384c;
+      --navy-dark: #142533;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --border: #cbd5e1;
+      --ui-bg: #eef2f6;
+      --ui-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background-color: var(--ui-bg);
+      color: var(--text-main);
+      min-height: 100vh;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body.page-drag-over::after {
+      content: "Lepaskan 1 atau beberapa file Excel (.xlsx / .xls) / CSV di sini";
+      position: fixed;
+      inset: 14px;
+      background: rgba(37, 99, 235, 0.93);
+      color: #ffffff;
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 3px dashed #ffffff;
+      border-radius: 12px;
+      z-index: 9999;
+      pointer-events: none;
+    }
+
+    /* ================= TOOLBAR UI (MINIMALIS) ================= */
+    .toolbar-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--ui-card);
+      border-bottom: 1px solid #cbd5e1;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .toolbar-row {
+      padding: 9px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toolbar-row.sub-bar {
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      padding: 7px 20px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .app-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-right: 4px;
+    }
+
+    .file-input-hidden {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      user-select: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover { background: #f1f5f9; }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+    .btn-primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+
+    .btn-print {
+      background: var(--navy);
+      color: #ffffff;
+      border-color: var(--navy);
+      padding: 7px 16px;
+    }
+    .btn-print:hover { background: var(--navy-dark); }
+
+    .btn-reset {
+      color: #b91c1c;
+      border-color: #fecaca;
+      background: #fff5f5;
+      padding: 7px 11px;
+    }
+    .btn-reset:hover { background: #fee2e2; }
+
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+    }
+
+    .control-item label {
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .control-item select,
+    .control-item input[type="text"] {
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      outline: none;
+    }
+
+    .control-item select:focus,
+    .control-item input[type="text"]:focus {
+      border-color: var(--blue);
+    }
+
+    /* ================= STATUS BANNER & FILE CHIPS ================= */
+    .status-container {
+      max-width: 210mm;
+      margin: 10px auto 0;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .info-banner {
+      padding: 7px 13px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: #1e40af;
+    }
+
+    .info-banner.error {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .info-banner.success {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+
+    .file-chips-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      color: #334155;
+    }
+
+    .file-chip-remove {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+      font-weight: 700;
+    }
+
+    .file-chip-remove:hover {
+      color: #b91c1c;
+    }
+
+    /* ================= AREA KERTAS A4 POTRET (HEMAT KERTAS) ================= */
+    .workspace {
+      padding: 14px 20px 40px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .paper {
+      background: #ffffff;
+      width: 210mm;
+      min-height: 297mm;
+      padding: 9mm 10mm 10mm 10mm;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
+      color: #000000;
+      position: relative;
+    }
+
+    /* ================= KOP LAPORAN ================= */
+    .report-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1.8px solid #0f172a;
+      padding-bottom: 5px;
+      margin-bottom: 7px;
+      gap: 10px;
+    }
+
+    .header-title-block h1 {
+      margin: 0;
+      font-size: 12pt;
+      font-weight: 700;
+      letter-spacing: 0.25px;
+      line-height: 1.15;
+      color: #0f172a;
+      text-transform: uppercase;
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 8.8pt;
+      flex-shrink: 0;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .meta-row .lbl {
+      color: #475569;
+    }
+
+    .inline-edit {
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: inherit;
+      color: inherit;
+      background: transparent;
+      border: 1px dashed transparent;
+      padding: 0 3px;
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .inline-edit:hover,
+    .inline-edit:focus {
+      border-color: var(--blue);
+      background: #eff6ff;
+    }
+
+    .date-meta-input {
+      font-weight: 700;
+      text-align: right;
+      width: 132px;
+    }
+
+    /* ================= SEKSI PER GUDANG ASAL ================= */
+    .source-section {
+      margin-bottom: 10px;
+    }
+
+    .source-section:last-of-type {
+      margin-bottom: 6px;
+    }
+
+    .source-section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 3px;
+      padding: 0 1px;
+    }
+
+    .source-section-title {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .source-section-meta {
+      font-size: 7.8pt;
+      color: #475569;
+    }
+
+    /* ================= TABEL UTAMA (5 KOLOM RAPAT & TIDAK BOLD) ================= */
+    .transfer-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 8pt;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .transfer-table thead {
+      display: table-header-group;
+    }
+
+    .transfer-table thead th {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      text-align: center;
+      padding: 3.5px 5px;
+      border: 1px solid #334155;
+      font-size: 7.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.15px;
+      line-height: 1.15;
+    }
+
+    .transfer-table thead th.th-left {
+      text-align: left;
+    }
+
+    .transfer-table thead th.th-right {
+      text-align: right;
+    }
+
+    .transfer-table tbody tr {
+      page-break-inside: avoid;
+    }
+
+    .transfer-table tbody td {
+      padding: 2.5px 5px;
+      border: 1px solid #94a3b8;
+      vertical-align: middle;
+      line-height: 1.15;
+      font-weight: 400;
+      color: #0f172a;
+    }
+
+    .transfer-table tbody td.uom-cell {
+      padding: 1px 3px;
+      text-align: center;
+    }
+
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-left { text-align: left; }
+
+    .item-name {
+      font-weight: 400;
+      color: #0f172a;
+      word-wrap: break-word;
+    }
+
+    .item-qty {
+      font-weight: 400;
+      color: #0f172a;
+    }
+
+    .handwrite-cell {
+      background: #ffffff;
+    }
+
+    /* ================= INPUT UOM PILIH & CARI ================= */
+    .uom-input {
+      width: 100%;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      background: transparent;
+      text-align: center;
+      font-family: inherit;
+      font-size: 8pt;
+      font-weight: 400;
+      line-height: 1.15;
+      color: #0f172a;
+      padding: 1.5px 2px;
+      outline: none;
+      text-transform: uppercase;
+    }
+
+    .uom-input::placeholder {
+      color: #cbd5e1;
+      font-size: 7.2pt;
+    }
+
+    .uom-input:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+
+    .uom-input:focus {
+      border-color: var(--blue);
+      background: #eff6ff;
+    }
+
+    /* Floating Dropdown Menu UOM */
+    .uom-dropdown {
+      position: fixed;
+      z-index: 2000;
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+      max-height: 200px;
+      overflow-y: auto;
+      display: none;
+      min-width: 86px;
+      padding: 3px 0;
+    }
+
+    .uom-dropdown.open {
+      display: block;
+    }
+
+    .uom-option {
+      padding: 4px 10px;
+      font-size: 12px;
+      color: #0f172a;
+      cursor: pointer;
+      text-align: center;
+      user-select: none;
+    }
+
+    .uom-option:hover,
+    .uom-option.active {
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 600;
+    }
+
+    .uom-option.selected {
+      background: #f1f5f9;
+      font-weight: 700;
+    }
+
+    .uom-option.empty-msg {
+      color: #94a3b8;
+      font-style: italic;
+      cursor: default;
+      font-size: 11px;
+    }
+
+    .uom-option.empty-msg:hover {
+      background: transparent;
+      color: #94a3b8;
+      font-weight: 400;
+    }
+
+    /* ================= WAKTU CETAK ================= */
+    .print-timestamp {
+      margin-top: 6px;
+      font-size: 7pt;
+      color: #64748b;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 70px 24px;
+      color: #64748b;
+      font-size: 13.5px;
+      line-height: 1.75;
+    }
+
+    .empty-state h3 {
+      color: var(--navy);
+      margin: 0 0 8px 0;
+      font-size: 16.5px;
+    }
+
+    /* ================= ATURAN CETAK A4 POTRET ================= */
+    @page {
+      size: A4 portrait;
+      margin: 8mm 9mm 8mm 9mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      body::after,
+      .toolbar-wrap,
+      .status-container,
+      .uom-dropdown,
+      .no-print {
+        display: none !important;
+      }
+
+      .workspace {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+      }
+
+      .paper {
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+
+      .inline-edit,
+      .uom-input {
+        border: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+      }
+
+      .uom-input::placeholder {
+        color: transparent !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TOOLBAR ================= -->
+  <div class="toolbar-wrap no-print">
+    <div class="toolbar-row">
+      <div class="toolbar-group">
+        <span class="app-title">Transfer Order</span>
+        <input type="file" id="fileInput" class="file-input-hidden" multiple accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" />
+        <label for="fileInput" class="btn btn-primary">Upload Dokumen</label>
+        <button type="button" class="btn btn-reset" id="btnReset" style="display:none;">Reset</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button type="button" class="btn btn-print" id="btnPrint">Cetak / Simpan</button>
+      </div>
+    </div>
+
+    <div class="toolbar-row sub-bar">
+      <div class="toolbar-group">
+        <div class="control-item">
+          <label for="sourceFilterSelect">Asal:</label>
+          <select id="sourceFilterSelect">
+            <option value="ALL">Semua Asal</option>
+          </select>
+        </div>
+
+        <div class="control-item">
+          <label for="destFilterSelect">Tujuan:</label>
+          <select id="destFilterSelect">
+            <option value="ALL">Semua Tujuan</option>
+          </select>
+        </div>
+
+        <div class="control-item">
+          <label for="searchInput">Cari:</label>
+          <input type="text" id="searchInput" placeholder="Nama barang..." style="width:170px;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BANNER STATUS & DAFTAR FILE ================= -->
+  <div class="status-container no-print">
+    <div class="info-banner" id="statusBanner">
+      <span id="statusText">Klik <b>Upload Dokumen</b> atau seret file Excel Gudang I &amp; Gudang S sekaligus (atau satu per satu) ke sini.</span>
+    </div>
+    <div class="file-chips-bar" id="fileChipsBar"></div>
+  </div>
+
+  <!-- ================= AREA KERTAS PRATINJAU ================= -->
+  <div class="workspace">
+    <div class="paper" id="paperArea">
+      <div class="empty-state">
+        <h3>Laporan Barang Masuk (Transfer Order)</h3>
+        Belum ada dokumen yang dimuat.<br>
+        Klik <b>Upload Dokumen</b> untuk memilih file Gudang I &amp; Gudang S sekaligus, atau seret file Excel langsung ke sini.
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= DROPDOWN UOM MENGAMBANG ================= -->
+  <div class="uom-dropdown no-print" id="uomDropdown"></div>
+
+  <script>
+    (function () {
+      // ================= DAFTAR UOM (25 UNIK, URUT A - Z) =================
+      var UOM_LIST = [
+        "BAL", "BKS", "BLK", "BTG", "BTL",
+        "DUS", "GLN", "IKT", "JRG", "KG",
+        "KLG", "KRG", "KTK", "LBR", "LSN",
+        "M3", "ML", "MTR", "PAK", "PAL",
+        "PCS", "PSG", "ROL", "SAK", "SET"
+      ];
+
+      var UOM_STORAGE_KEY = "dealpos_transfer_uom_v1";
+
+      // ================= STATE APLIKASI =================
+      // loadedFiles: [{ fileName, rows: [...], receivedDates: [...] }]
+      var loadedFiles = [];
+      var rawRows = [];
+      var sourceDisplay = "";
+      var destDisplay = "";
+      var reportDateDisplay = "";
+      var uomMap = loadUomMap(); // { NORMALIZED_NAME: "LBR" }
+
+      // State dropdown UOM mengambang
+      var activeUomInput = null;
+      var dropdownActiveIdx = -1;
+      var dropdownFilteredOptions = [];
+
+      // ================= ELEMENT REFERENCES =================
+      var fileInput = document.getElementById("fileInput");
+      var btnReset = document.getElementById("btnReset");
+      var sourceFilterSelect = document.getElementById("sourceFilterSelect");
+      var destFilterSelect = document.getElementById("destFilterSelect");
+      var searchInput = document.getElementById("searchInput");
+      var btnPrint = document.getElementById("btnPrint");
+      var fileChipsBar = document.getElementById("fileChipsBar");
+      var uomDropdown = document.getElementById("uomDropdown");
+
+      window.onerror = function (msg) {
+        setBanner("Kesalahan skrip: " + escapeHtml(String(msg)), "error");
+      };
+
+      // ================= EVENT LISTENERS =================
+      fileInput.addEventListener("change", function () {
+        if (fileInput.files && fileInput.files.length > 0) {
+          processUploadedFileList(fileInput.files);
+          fileInput.value = "";
+        }
+      });
+
+      btnReset.addEventListener("click", function () {
+        loadedFiles = [];
+        rawRows = [];
+        sourceDisplay = "";
+        destDisplay = "";
+        reportDateDisplay = "";
+        searchInput.value = "";
+        closeUomDropdown();
+        rebuildMergedState();
+        renderEmptyState();
+        setBanner("Data dibersihkan. Klik <b>Upload Dokumen</b> atau seret file Excel Gudang I &amp; Gudang S ke sini.", "");
+      });
+
+      sourceFilterSelect.addEventListener("change", function () {
+        syncRouteLabelsFromFilters();
+        renderAll();
+      });
+
+      destFilterSelect.addEventListener("change", function () {
+        syncRouteLabelsFromFilters();
+        renderAll();
+      });
+
+      searchInput.addEventListener("input", renderAll);
+
+      function updateDocumentTitleForPrint() {
+        var src = sanitizeFilenamePart(sourceDisplay);
+        var dst = sanitizeFilenamePart(destDisplay);
+        var dt = sanitizeFilenamePart(reportDateDisplay);
+        var routePart = "";
+        if (src && dst) {
+          routePart = src + " ke " + dst;
+        } else if (src || dst) {
+          routePart = src || dst;
+        } else {
+          routePart = "Transfer Order";
+        }
+        document.title = dt ? (routePart + " - " + dt) : routePart;
+      }
+
+      function refreshPrintTimestamp() {
+        var el = document.getElementById("printTimestampText");
+        if (el) {
+          el.textContent = "Dicetak pada: " + formatDateTimeNow();
+        }
+      }
+
+      btnPrint.addEventListener("click", function () {
+        closeUomDropdown();
+        updateDocumentTitleForPrint();
+        refreshPrintTimestamp();
+        window.print();
+      });
+
+      window.addEventListener("beforeprint", function () {
+        closeUomDropdown();
+        updateDocumentTitleForPrint();
+        refreshPrintTimestamp();
+      });
+
+      // Tutup dropdown UOM bila klik di luar atau scroll
+      document.addEventListener("mousedown", function (e) {
+        if (
+          activeUomInput &&
+          e.target !== activeUomInput &&
+          !uomDropdown.contains(e.target)
+        ) {
+          closeUomDropdown();
+        }
+      });
+
+      window.addEventListener("scroll", function () {
+        if (activeUomInput) positionUomDropdown(activeUomInput);
+      }, true);
+
+      window.addEventListener("resize", function () {
+        if (activeUomInput) positionUomDropdown(activeUomInput);
+      });
+
+      // Drag & Drop multi-file di seluruh halaman
+      var dragDepth = 0;
+      document.addEventListener("dragenter", function (e) {
+        e.preventDefault();
+        dragDepth++;
+        document.body.classList.add("page-drag-over");
+      });
+      document.addEventListener("dragover", function (e) {
+        e.preventDefault();
+      });
+      document.addEventListener("dragleave", function (e) {
+        e.preventDefault();
+        dragDepth--;
+        if (dragDepth <= 0) {
+          dragDepth = 0;
+          document.body.classList.remove("page-drag-over");
+        }
+      });
+      document.addEventListener("drop", function (e) {
+        e.preventDefault();
+        dragDepth = 0;
+        document.body.classList.remove("page-drag-over");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          processUploadedFileList(e.dataTransfer.files);
+        }
+      });
+
+      // ================= MULTI-UPLOAD & PARSING EXCEL / CSV =================
+      function processUploadedFileList(fileList) {
+        var files = Array.prototype.slice.call(fileList);
+        if (files.length === 0) return;
+
+        setBanner("Membaca " + files.length + " file...", "");
+
+        var tasks = files.map(function (file) {
+          return readSingleFileToObjects(file)
+            .then(function (result) { return { ok: true, fileName: file.name, data: result }; })
+            .catch(function (err) { return { ok: false, fileName: file.name, error: err.message || String(err) }; });
+        });
+
+        Promise.all(tasks).then(function (results) {
+          var errors = [];
+          var addedCount = 0;
+
+          for (var i = 0; i < results.length; i++) {
+            var r = results[i];
+            if (!r.ok) {
+              errors.push(r.fileName + ": " + r.error);
+              continue;
+            }
+            upsertLoadedFile(r.fileName, r.data.rows, r.data.receivedDates);
+            addedCount++;
+          }
+
+          rebuildMergedState();
+
+          if (rawRows.length > 0) {
+            renderAll();
+          } else {
+            renderEmptyState();
+          }
+
+          if (errors.length > 0 && addedCount === 0) {
+            setBanner("Gagal memproses file: " + escapeHtml(errors.join(" | ")), "error");
+          } else {
+            var groups = groupRowsBySource(rawRows);
+            var totalUnique = 0;
+            for (var g = 0; g < groups.length; g++) totalUnique += groups[g].items.length;
+
+            var msg =
+              "<b>" + loadedFiles.length + " file dimuat</b> (" + groups.length + " gudang asal) &mdash; " +
+              "<b>" + totalUnique + " Barang</b> dari " + rawRows.length + " baris transaksi.";
+            if (errors.length > 0) {
+              msg += " <span style=\"color:#991b1b;\">(Gagal: " + escapeHtml(errors.join("; ")) + ")</span>";
+            }
+            setBanner(msg, errors.length > 0 ? "error" : "success");
+          }
+        });
+      }
+
+      function upsertLoadedFile(fileName, rows, receivedDates) {
+        // Jika file dengan nama sama diupload ulang, gantikan agar tidak terhitung ganda
+        var idx = -1;
+        for (var i = 0; i < loadedFiles.length; i++) {
+          if (loadedFiles[i].fileName === fileName) {
+            idx = i;
+            break;
+          }
+        }
+        var entry = { fileName: fileName, rows: rows, receivedDates: receivedDates };
+        if (idx !== -1) {
+          loadedFiles[idx] = entry;
+        } else {
+          loadedFiles.push(entry);
+        }
+      }
+
+      function removeLoadedFile(fileName) {
+        loadedFiles = loadedFiles.filter(function (f) { return f.fileName !== fileName; });
+        rebuildMergedState();
+        if (rawRows.length > 0) {
+          renderAll();
+          var groups = groupRowsBySource(rawRows);
+          var totalUnique = 0;
+          for (var g = 0; g < groups.length; g++) totalUnique += groups[g].items.length;
+          setBanner(
+            "File <b>" + escapeHtml(fileName) + "</b> dihapus &mdash; tersisa <b>" +
+            loadedFiles.length + " file</b> (" + totalUnique + " Barang).",
+            "success"
+          );
+        } else {
+          renderEmptyState();
+          setBanner("Semua file dihapus. Klik <b>Upload Dokumen</b> untuk mengunggah file baru.", "");
+        }
+      }
+
+      function readSingleFileToObjects(file) {
+        var ext = (file.name.split(".").pop() || "").toLowerCase();
+
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function (e) {
+            var arrayBuffer = e.target.result;
+
+            // 1. Primary: SheetJS
+            if (typeof XLSX !== "undefined") {
+              try {
+                var data = new Uint8Array(arrayBuffer);
+                var workbook = XLSX.read(data, { type: "array", cellStyles: false });
+                var sheetName = workbook.SheetNames[0];
+                if (!sheetName) throw new Error("Worksheet tidak ditemukan.");
+                var worksheet = workbook.Sheets[sheetName];
+                var matrix = XLSX.utils.sheet_to_json(worksheet, {
+                  header: 1,
+                  defval: "",
+                  raw: true,
+                  blankrows: false
+                });
+                resolve(extractRowsFromMatrix(matrix, file.name));
+                return;
+              } catch (xlsxErr) {
+                console.warn("SheetJS gagal, beralih ke pembaca bawaan:", xlsxErr);
+              }
+            }
+
+            // 2. Fallback bawaan (offline & tahan styles.xml bermasalah)
+            try {
+              if (ext === "csv" || ext === "txt") {
+                var text = decodeUTF8(new Uint8Array(arrayBuffer));
+                var csvMatrix = parseCSVNative(text);
+                resolve(extractRowsFromMatrix(csvMatrix, file.name));
+              } else if (ext === "xlsx") {
+                parseXLSXNative(arrayBuffer).then(function (xlsxMatrix) {
+                  try {
+                    resolve(extractRowsFromMatrix(xlsxMatrix, file.name));
+                  } catch (err2) {
+                    reject(err2);
+                  }
+                }).catch(reject);
+              } else {
+                reject(new Error("Format ." + ext + " tidak dapat dibaca offline. Simpan sebagai .xlsx atau .csv."));
+              }
+            } catch (err) {
+              reject(err);
+            }
+          };
+          reader.onerror = function () {
+            reject(new Error("Gagal membaca file dari komputer."));
+          };
+          reader.readAsArrayBuffer(file);
+        });
+      }
+
+      function extractRowsFromMatrix(matrix, fileName) {
+        if (!matrix || matrix.length < 2) {
+          throw new Error("File kosong atau tidak memiliki baris data.");
+        }
+
+        var headerIdx = 0;
+        for (var r = 0; r < Math.min(matrix.length, 15); r++) {
+          if (!matrix[r]) continue;
+          var lowerRow = matrix[r].map(function (c) { return String(c || "").trim().toLowerCase(); });
+          if (
+            lowerRow.indexOf("name") !== -1 &&
+            (lowerRow.indexOf("source") !== -1 || lowerRow.indexOf("destination") !== -1 || lowerRow.indexOf("qty sent") !== -1 || lowerRow.indexOf("qty requested") !== -1)
+          ) {
+            headerIdx = r;
+            break;
+          }
+        }
+
+        var headers = matrix[headerIdx].map(function (h) { return String(h || "").trim(); });
+        var rawObjects = [];
+
+        for (var i = headerIdx + 1; i < matrix.length; i++) {
+          var rowArr = matrix[i];
+          if (!rowArr || rowArr.every(function (cell) { return String(cell === undefined || cell === null ? "" : cell).trim() === ""; })) {
+            continue;
+          }
+          var obj = {};
+          for (var c = 0; c < headers.length; c++) {
+            if (headers[c]) {
+              obj[headers[c]] = rowArr[c] !== undefined && rowArr[c] !== null ? rowArr[c] : "";
+            }
+          }
+          rawObjects.push(obj);
+        }
+
+        var parsed = [];
+        var receivedDatesISO = [];
+
+        for (var k = 0; k < rawObjects.length; k++) {
+          var rec = rawObjects[k];
+          var name = String(getFieldCI(rec, ["name", "nama", "nama barang", "product"])).trim();
+          if (!name) continue;
+          if (name.toLowerCase() === "total" || name.toLowerCase() === "grand total") continue;
+
+          var source = String(getFieldCI(rec, ["source", "asal", "from", "outlet asal"])).trim() || "Gudang Asal";
+          var destination = String(getFieldCI(rec, ["destination", "tujuan", "to", "outlet tujuan"])).trim() || "Outlet Tujuan";
+          var number = String(getFieldCI(rec, ["number", "no", "no to", "transfer number"])).trim();
+
+          // Prioritas utama tanggal: kolom "Received Date"
+          var recvDateRaw = getFieldCI(rec, ["received date", "received_date", "tanggal diterima", "tgl terima", "tgl diterima"]);
+          var fallbackDateRaw = getFieldCI(rec, ["date", "tanggal", "dispatch date"]);
+          var isoDate = normalizeExcelDateToISO(recvDateRaw) || normalizeExcelDateToISO(fallbackDateRaw);
+          if (isoDate && receivedDatesISO.indexOf(isoDate) === -1) {
+            receivedDatesISO.push(isoDate);
+          }
+
+          var qtySentRaw = getFieldCI(rec, ["qty sent", "qty_sent", "sent", "jumlah dikirim", "qty"]);
+          var qtyReqRaw = getFieldCI(rec, ["qty requested", "qty_requested", "requested", "jumlah"]);
+          var qtyVal = (qtySentRaw !== "" && qtySentRaw !== null && qtySentRaw !== undefined)
+            ? parseFlexNumber(qtySentRaw)
+            : parseFlexNumber(qtyReqRaw);
+
+          parsed.push({
+            source: source,
+            destination: destination,
+            number: number,
+            name: name,
+            qty: qtyVal,
+            receivedDateISO: isoDate
+          });
+        }
+
+        if (parsed.length === 0) {
+          throw new Error("Data barang tidak ditemukan. Pastikan file adalah ekspor Transfer Order Report dari DealPOS.");
+        }
+
+        if (receivedDatesISO.length === 0) {
+          var fromName = extractISOFromFileName(fileName);
+          if (fromName) receivedDatesISO.push(fromName);
+        }
+
+        return { rows: parsed, receivedDates: receivedDatesISO };
+      }
+
+      function rebuildMergedState() {
+        var combined = [];
+        var allDatesISO = [];
+
+        for (var i = 0; i < loadedFiles.length; i++) {
+          var f = loadedFiles[i];
+          for (var j = 0; j < f.rows.length; j++) {
+            combined.push(f.rows[j]);
+          }
+          for (var d = 0; d < f.receivedDates.length; d++) {
+            if (f.receivedDates[d] && allDatesISO.indexOf(f.receivedDates[d]) === -1) {
+              allDatesISO.push(f.receivedDates[d]);
+            }
+          }
+        }
+
+        rawRows = combined;
+        renderFileChips();
+        btnReset.style.display = loadedFiles.length > 0 ? "inline-flex" : "none";
+
+        if (rawRows.length === 0) {
+          sourceFilterSelect.innerHTML = '<option value="ALL">Semua Asal</option>';
+          destFilterSelect.innerHTML = '<option value="ALL">Semua Tujuan</option>';
+          return;
+        }
+
+        // Format tanggal dari Received Date
+        allDatesISO.sort();
+        if (allDatesISO.length === 1) {
+          reportDateDisplay = formatTanggalIndonesia(allDatesISO[0]);
+        } else if (allDatesISO.length > 1) {
+          reportDateDisplay = formatDateRangeIndonesia(allDatesISO[0], allDatesISO[allDatesISO.length - 1]);
+        } else {
+          var today = new Date();
+          var isoToday = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+          reportDateDisplay = formatTanggalIndonesia(isoToday);
+        }
+
+        populateRouteFilters(rawRows);
+        syncRouteLabelsFromFilters();
+      }
+
+      function renderFileChips() {
+        if (loadedFiles.length === 0) {
+          fileChipsBar.style.display = "none";
+          fileChipsBar.innerHTML = "";
+          return;
+        }
+
+        fileChipsBar.style.display = "flex";
+        var html = "";
+        for (var i = 0; i < loadedFiles.length; i++) {
+          var f = loadedFiles[i];
+          html +=
+            '<span class="file-chip">' +
+              '<span>' + escapeHtml(f.fileName) + ' (' + f.rows.length + ' baris)</span>' +
+              '<button type="button" class="file-chip-remove js-remove-file" data-file="' + escapeHtml(f.fileName) + '" title="Hapus file ini">&times;</button>' +
+            '</span>';
+        }
+        fileChipsBar.innerHTML = html;
+
+        fileChipsBar.querySelectorAll(".js-remove-file").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            removeLoadedFile(this.getAttribute("data-file"));
+          });
+        });
+      }
+
+      function populateRouteFilters(rows) {
+        var prevSource = sourceFilterSelect.value;
+        var prevDest = destFilterSelect.value;
+
+        var sources = [];
+        var dests = [];
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].source && sources.indexOf(rows[i].source) === -1) sources.push(rows[i].source);
+          if (rows[i].destination && dests.indexOf(rows[i].destination) === -1) dests.push(rows[i].destination);
+        }
+        sources.sort(function (a, b) { return a.localeCompare(b, "id", { sensitivity: "base" }); });
+        dests.sort(function (a, b) { return a.localeCompare(b, "id", { sensitivity: "base" }); });
+
+        sourceFilterSelect.innerHTML = "";
+        if (sources.length === 1) {
+          var optS = document.createElement("option");
+          optS.value = sources[0];
+          optS.textContent = sources[0];
+          sourceFilterSelect.appendChild(optS);
+        } else {
+          var allS = document.createElement("option");
+          allS.value = "ALL";
+          allS.textContent = "Semua Asal (" + sources.join(" & ") + ")";
+          sourceFilterSelect.appendChild(allS);
+          for (var s = 0; s < sources.length; s++) {
+            var o1 = document.createElement("option");
+            o1.value = sources[s];
+            o1.textContent = sources[s];
+            sourceFilterSelect.appendChild(o1);
+          }
+          if (prevSource && sources.indexOf(prevSource) !== -1) {
+            sourceFilterSelect.value = prevSource;
+          } else {
+            sourceFilterSelect.value = "ALL";
+          }
+        }
+
+        destFilterSelect.innerHTML = "";
+        if (dests.length === 1) {
+          var optD = document.createElement("option");
+          optD.value = dests[0];
+          optD.textContent = dests[0];
+          destFilterSelect.appendChild(optD);
+        } else {
+          var allD = document.createElement("option");
+          allD.value = "ALL";
+          allD.textContent = "Semua Tujuan (" + dests.length + ")";
+          destFilterSelect.appendChild(allD);
+          for (var d = 0; d < dests.length; d++) {
+            var o2 = document.createElement("option");
+            o2.value = dests[d];
+            o2.textContent = dests[d];
+            destFilterSelect.appendChild(o2);
+          }
+          if (prevDest && dests.indexOf(prevDest) !== -1) {
+            destFilterSelect.value = prevDest;
+          } else {
+            destFilterSelect.value = "ALL";
+          }
+        }
+      }
+
+      function syncRouteLabelsFromFilters() {
+        var sVal = sourceFilterSelect.value;
+        var dVal = destFilterSelect.value;
+
+        if (sVal && sVal !== "ALL") {
+          sourceDisplay = sVal;
+        } else {
+          var uniqSrc = [];
+          for (var i = 0; i < rawRows.length; i++) {
+            if (dVal !== "ALL" && rawRows[i].destination !== dVal) continue;
+            if (rawRows[i].source && uniqSrc.indexOf(rawRows[i].source) === -1) uniqSrc.push(rawRows[i].source);
+          }
+          uniqSrc.sort(function (a, b) { return a.localeCompare(b, "id", { sensitivity: "base" }); });
+          sourceDisplay = uniqSrc.length > 0 ? uniqSrc.join(" & ") : "Semua Asal";
+        }
+
+        if (dVal && dVal !== "ALL") {
+          destDisplay = dVal;
+        } else {
+          var uniqDst = [];
+          for (var j = 0; j < rawRows.length; j++) {
+            if (sVal !== "ALL" && rawRows[j].source !== sVal) continue;
+            if (rawRows[j].destination && uniqDst.indexOf(rawRows[j].destination) === -1) uniqDst.push(rawRows[j].destination);
+          }
+          uniqDst.sort(function (a, b) { return a.localeCompare(b, "id", { sensitivity: "base" }); });
+          destDisplay = uniqDst.length > 0 ? uniqDst.join(" & ") : "Semua Tujuan";
+        }
+      }
+
+      // ================= PENGELOMPOKAN PER GUDANG ASAL =================
+      function groupRowsBySource(rows) {
+        var bySource = {};
+        var sourceOrder = [];
+
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          var src = r.source || "Gudang Asal";
+          if (!bySource[src]) {
+            bySource[src] = {
+              source: src,
+              dests: [],
+              toSet: {},
+              itemMap: {},
+              itemOrder: []
+            };
+            sourceOrder.push(src);
+          }
+
+          var grp = bySource[src];
+          if (r.destination && grp.dests.indexOf(r.destination) === -1) {
+            grp.dests.push(r.destination);
+          }
+          if (r.number) {
+            grp.toSet[r.number] = true;
+          }
+
+          var itemKey = normalizeItemKey(r.name);
+          if (!grp.itemMap[itemKey]) {
+            grp.itemMap[itemKey] = {
+              key: itemKey,
+              name: r.name.replace(/\s+/g, " ").trim(),
+              qty: 0,
+              count: 0
+            };
+            grp.itemOrder.push(itemKey);
+          }
+          grp.itemMap[itemKey].qty = roundQty(grp.itemMap[itemKey].qty + r.qty);
+          grp.itemMap[itemKey].count += 1;
+        }
+
+        sourceOrder.sort(function (a, b) {
+          return a.localeCompare(b, "id", { sensitivity: "base" });
+        });
+
+        return sourceOrder.map(function (src) {
+          var g = bySource[src];
+          var items = g.itemOrder.map(function (k) { return g.itemMap[k]; });
+          items.sort(function (a, b) {
+            return a.name.localeCompare(b.name, "id", { sensitivity: "base" });
+          });
+          g.dests.sort(function (a, b) {
+            return a.localeCompare(b, "id", { sensitivity: "base" });
+          });
+          return {
+            source: src,
+            destLabel: g.dests.join(" & "),
+            toCount: Object.keys(g.toSet).length,
+            items: items
+          };
+        });
+      }
+
+      function getFilteredSourceGroups() {
+        var sFilter = sourceFilterSelect.value;
+        var dFilter = destFilterSelect.value;
+        var kw = searchInput.value.trim().toLowerCase();
+
+        var filteredRows = rawRows.filter(function (r) {
+          if (sFilter !== "ALL" && r.source !== sFilter) return false;
+          if (dFilter !== "ALL" && r.destination !== dFilter) return false;
+          return true;
+        });
+
+        var groups = groupRowsBySource(filteredRows);
+
+        if (kw) {
+          groups = groups.map(function (g) {
+            return {
+              source: g.source,
+              destLabel: g.destLabel,
+              toCount: g.toCount,
+              items: g.items.filter(function (it) {
+                var savedUom = uomMap[it.key] || "";
+                return (it.name + " " + savedUom + " " + g.source).toLowerCase().indexOf(kw) !== -1;
+              })
+            };
+          }).filter(function (g) {
+            return g.items.length > 0;
+          });
+        }
+
+        return groups;
+      }
+
+      // ================= RENDER LAPORAN =================
+      function renderEmptyState() {
+        var paper = document.getElementById("paperArea");
+        paper.innerHTML =
+          '<div class="empty-state">' +
+            '<h3>Laporan Barang Masuk (Transfer Order)</h3>' +
+            'Belum ada dokumen yang dimuat.<br>' +
+            'Klik <b>Upload Dokumen</b> untuk memilih file Gudang I &amp; Gudang S sekaligus, atau seret file Excel langsung ke sini.' +
+          '</div>';
+      }
+
+      function renderAll() {
+        closeUomDropdown();
+        var paper = document.getElementById("paperArea");
+        if (rawRows.length === 0) {
+          renderEmptyState();
+          return;
+        }
+
+        var groups = getFilteredSourceGroups();
+        var sectionsHTML = "";
+
+        if (groups.length === 0) {
+          sectionsHTML =
+            '<div style="text-align:center;padding:24px;color:#64748b;font-size:9pt;border:1px solid #cbd5e1;border-radius:4px;">' +
+              'Tidak ada barang sesuai filter.' +
+            '</div>';
+        } else {
+          for (var g = 0; g < groups.length; g++) {
+            var grp = groups[g];
+            var rowsHTML = "";
+            for (var i = 0; i < grp.items.length; i++) {
+              rowsHTML += buildRowHTML(grp.items[i], i + 1);
+            }
+
+            var metaParts = [grp.items.length + " Barang"];
+            if (grp.toCount > 0) metaParts.push(grp.toCount + " TO");
+
+            sectionsHTML +=
+              '<div class="source-section">' +
+                '<div class="source-section-head">' +
+                  '<span class="source-section-title">' + escapeHtml(grp.source) + ' &rarr; ' + escapeHtml(grp.destLabel || destDisplay) + '</span>' +
+                  '<span class="source-section-meta">' + escapeHtml(metaParts.join(" · ")) + '</span>' +
+                '</div>' +
+                '<table class="transfer-table">' +
+                  '<colgroup>' +
+                    '<col style="width:6%;">' +
+                    '<col style="width:50%;">' +
+                    '<col style="width:12%;">' +
+                    '<col style="width:12%;">' +
+                    '<col style="width:20%;">' +
+                  '</colgroup>' +
+                  '<thead>' +
+                    '<tr>' +
+                      '<th>No</th>' +
+                      '<th class="th-left">Nama Barang</th>' +
+                      '<th class="th-right">Jumlah</th>' +
+                      '<th>UOM</th>' +
+                      '<th>Keterangan</th>' +
+                    '</tr>' +
+                  '</thead>' +
+                  '<tbody>' + rowsHTML + '</tbody>' +
+                '</table>' +
+              '</div>';
+          }
+        }
+
+        var nowStr = formatDateTimeNow();
+
+        paper.innerHTML =
+          '<div class="report-header">' +
+            '<div class="header-title-block">' +
+              '<h1>LAPORAN BARANG MASUK (TRANSFER ORDER)</h1>' +
+            '</div>' +
+            '<div class="header-meta">' +
+              '<div class="meta-row">' +
+                '<span class="lbl">Tanggal:</span>' +
+                '<input type="text" id="reportDateInput" class="inline-edit date-meta-input" value="' + escapeHtml(reportDateDisplay) + '" />' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          sectionsHTML +
+
+          '<div class="print-timestamp">' +
+            '<span id="printTimestampText">Dicetak pada: ' + escapeHtml(nowStr) + '</span>' +
+          '</div>';
+
+        bindPaperInlineEvents();
+        updateDocumentTitleForPrint();
+      }
+
+      function buildRowHTML(item, num) {
+        var savedUom = uomMap[item.key] || "";
+        return (
+          '<tr>' +
+            '<td class="text-center">' + num + '</td>' +
+            '<td class="text-left"><span class="item-name">' + escapeHtml(item.name) + '</span></td>' +
+            '<td class="text-right"><span class="item-qty">' + formatQty(item.qty) + '</span></td>' +
+            '<td class="uom-cell">' +
+              '<input type="text" class="uom-input js-uom-input" data-item-key="' + escapeHtml(item.key) + '" value="' + escapeHtml(savedUom) + '" placeholder="Pilih" autocomplete="off" spellcheck="false" />' +
+            '</td>' +
+            '<td class="handwrite-cell"></td>' +
+          '</tr>'
+        );
+      }
+
+      function bindPaperInlineEvents() {
+        var dateEl = document.getElementById("reportDateInput");
+        if (dateEl) {
+          dateEl.addEventListener("input", function () {
+            reportDateDisplay = this.value;
+            updateDocumentTitleForPrint();
+          });
+        }
+
+        // Bind UOM searchable dropdown + auto-save
+        var uomInputs = document.querySelectorAll(".js-uom-input");
+        uomInputs.forEach(function (inp) {
+          inp.addEventListener("focus", function () {
+            this.select();
+            openUomDropdown(this, true);
+          });
+
+          inp.addEventListener("click", function () {
+            openUomDropdown(this, true);
+          });
+
+          inp.addEventListener("input", function () {
+            var val = this.value.toUpperCase();
+            if (this.value !== val) {
+              var pos = this.selectionStart;
+              this.value = val;
+              try { this.setSelectionRange(pos, pos); } catch (e) {}
+            }
+            saveUomForInput(this, val.trim());
+            openUomDropdown(this, false);
+          });
+
+          inp.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              if (!uomDropdown.classList.contains("open")) {
+                openUomDropdown(this, true);
+                return;
+              }
+              if (dropdownFilteredOptions.length > 0) {
+                dropdownActiveIdx = (dropdownActiveIdx + 1) % dropdownFilteredOptions.length;
+                highlightDropdownOption();
+              }
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              if (dropdownFilteredOptions.length > 0) {
+                dropdownActiveIdx = (dropdownActiveIdx - 1 + dropdownFilteredOptions.length) % dropdownFilteredOptions.length;
+                highlightDropdownOption();
+              }
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (uomDropdown.classList.contains("open") && dropdownActiveIdx >= 0 && dropdownFilteredOptions[dropdownActiveIdx]) {
+                selectUomOption(dropdownFilteredOptions[dropdownActiveIdx]);
+              } else if (dropdownFilteredOptions.length === 1) {
+                selectUomOption(dropdownFilteredOptions[0]);
+              } else {
+                saveUomForInput(this, this.value.trim().toUpperCase());
+                closeUomDropdown();
+              }
+              focusNextUomInput(this);
+            } else if (e.key === "Escape") {
+              closeUomDropdown();
+              this.blur();
+            } else if (e.key === "Tab") {
+              closeUomDropdown();
+            }
+          });
+        });
+      }
+
+      // ================= DROPDOWN UOM PILIH & CARI =================
+      function openUomDropdown(inputEl, showAllInitially) {
+        activeUomInput = inputEl;
+        var currentVal = inputEl.value.trim().toUpperCase();
+
+        if (showAllInitially || !currentVal || UOM_LIST.indexOf(currentVal) !== -1) {
+          dropdownFilteredOptions = UOM_LIST.slice();
+        } else {
+          // Prioritaskan yang diawali ketikan user, lalu yang mengandung
+          var starts = [];
+          var contains = [];
+          for (var i = 0; i < UOM_LIST.length; i++) {
+            var u = UOM_LIST[i];
+            if (u.indexOf(currentVal) === 0) starts.push(u);
+            else if (u.indexOf(currentVal) !== -1) contains.push(u);
+          }
+          dropdownFilteredOptions = starts.concat(contains);
+        }
+
+        dropdownActiveIdx = dropdownFilteredOptions.length > 0 ? 0 : -1;
+        if (currentVal) {
+          var exactIdx = dropdownFilteredOptions.indexOf(currentVal);
+          if (exactIdx !== -1) dropdownActiveIdx = exactIdx;
+        }
+
+        if (dropdownFilteredOptions.length === 0) {
+          uomDropdown.innerHTML = '<div class="uom-option empty-msg">Tidak ada (tekan Enter untuk pakai)</div>';
+        } else {
+          uomDropdown.innerHTML = dropdownFilteredOptions.map(function (u, idx) {
+            var cls = "uom-option";
+            if (u === currentVal) cls += " selected";
+            if (idx === dropdownActiveIdx) cls += " active";
+            return '<div class="' + cls + '" data-uom="' + escapeHtml(u) + '">' + escapeHtml(u) + '</div>';
+          }).join("");
+
+          uomDropdown.querySelectorAll(".uom-option[data-uom]").forEach(function (optEl) {
+            optEl.addEventListener("mousedown", function (e) {
+              e.preventDefault();
+              selectUomOption(this.getAttribute("data-uom"));
+            });
+          });
+        }
+
+        uomDropdown.classList.add("open");
+        positionUomDropdown(inputEl);
+        scrollActiveOptionIntoView();
+      }
+
+      function positionUomDropdown(inputEl) {
+        if (!inputEl) return;
+        var rect = inputEl.getBoundingClientRect();
+        var dropHeight = Math.min(200, uomDropdown.scrollHeight || 200);
+        var spaceBelow = window.innerHeight - rect.bottom;
+
+        uomDropdown.style.width = Math.max(88, rect.width + 6) + "px";
+        uomDropdown.style.left = Math.max(4, rect.left - 3) + "px";
+
+        if (spaceBelow < dropHeight + 8 && rect.top > dropHeight + 8) {
+          uomDropdown.style.top = (rect.top - dropHeight - 3) + "px";
+        } else {
+          uomDropdown.style.top = (rect.bottom + 2) + "px";
+        }
+      }
+
+      function highlightDropdownOption() {
+        var opts = uomDropdown.querySelectorAll(".uom-option[data-uom]");
+        opts.forEach(function (el, i) {
+          if (i === dropdownActiveIdx) el.classList.add("active");
+          else el.classList.remove("active");
+        });
+        scrollActiveOptionIntoView();
+      }
+
+      function scrollActiveOptionIntoView() {
+        var activeEl = uomDropdown.querySelector(".uom-option.active");
+        if (activeEl && activeEl.scrollIntoView) {
+          activeEl.scrollIntoView({ block: "nearest" });
+        }
+      }
+
+      function selectUomOption(uomValue) {
+        if (!activeUomInput) return;
+        activeUomInput.value = uomValue;
+        saveUomForInput(activeUomInput, uomValue);
+        closeUomDropdown();
+      }
+
+      function closeUomDropdown() {
+        uomDropdown.classList.remove("open");
+        activeUomInput = null;
+        dropdownActiveIdx = -1;
+      }
+
+      function focusNextUomInput(currentEl) {
+        var all = Array.prototype.slice.call(document.querySelectorAll(".js-uom-input"));
+        var idx = all.indexOf(currentEl);
+        if (idx !== -1 && idx + 1 < all.length) {
+          all[idx + 1].focus();
+        }
+      }
+
+      function saveUomForInput(inputEl, uomVal) {
+        var key = inputEl.getAttribute("data-item-key");
+        if (!key) return;
+
+        if (uomVal) {
+          uomMap[key] = uomVal;
+        } else {
+          delete uomMap[key];
+        }
+        persistUomMap();
+
+        // Sinkronkan jika nama barang sama muncul di tabel gudang lain
+        document.querySelectorAll(".js-uom-input").forEach(function (other) {
+          if (other !== inputEl && other.getAttribute("data-item-key") === key) {
+            other.value = uomVal;
+          }
+        });
+      }
+
+      function loadUomMap() {
+        try {
+          var raw = localStorage.getItem(UOM_STORAGE_KEY);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") return parsed;
+          }
+        } catch (e) {}
+        return {};
+      }
+
+      function persistUomMap() {
+        try {
+          localStorage.setItem(UOM_STORAGE_KEY, JSON.stringify(uomMap));
+        } catch (e) {}
+      }
+
+      // ================= PEMBACA CSV & XLSX BAWAAN (CADANGAN) =================
+      function decodeUTF8(uint8) {
+        if (typeof TextDecoder !== "undefined") {
+          return new TextDecoder("utf-8").decode(uint8);
+        }
+        var out = "";
+        for (var i = 0; i < uint8.length; i++) out += String.fromCharCode(uint8[i]);
+        return out;
+      }
+
+      function stripBOM(str) {
+        return str && str.charCodeAt(0) === 0xfeff ? str.slice(1) : str;
+      }
+
+      function parseCSVNative(text) {
+        text = stripBOM(text);
+        var lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+        if (lines.length === 0) return [];
+        var firstLine = lines[0];
+        var sep = (firstLine.split(";").length > firstLine.split(",").length) ? ";" : ",";
+        var result = [];
+        for (var i = 0; i < lines.length; i++) {
+          if (!lines[i].trim()) continue;
+          var row = [];
+          var cur = "";
+          var inQuotes = false;
+          for (var j = 0; j < lines[i].length; j++) {
+            var ch = lines[i][j];
+            if (ch === '"') {
+              if (inQuotes && lines[i][j + 1] === '"') {
+                cur += '"';
+                j++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (ch === sep && !inQuotes) {
+              row.push(cur);
+              cur = "";
+            } else {
+              cur += ch;
+            }
+          }
+          row.push(cur);
+          result.push(row);
+        }
+        return result;
+      }
+
+      function getNodesByLocalName(root, localName) {
+        if (root.getElementsByTagNameNS) {
+          var nsList = root.getElementsByTagNameNS("*", localName);
+          if (nsList && nsList.length > 0) return nsList;
+        }
+        return root.getElementsByTagName(localName);
+      }
+
+      function parseXLSXNative(arrayBuffer) {
+        var bytes = new Uint8Array(arrayBuffer);
+        var view = new DataView(arrayBuffer);
+
+        var eocdOffset = -1;
+        var minSearch = Math.max(0, bytes.length - 65558);
+        for (var pos = bytes.length - 22; pos >= minSearch; pos--) {
+          if (view.getUint32(pos, true) === 0x06054b50) {
+            eocdOffset = pos;
+            break;
+          }
+        }
+        if (eocdOffset === -1) return Promise.reject(new Error("File bukan arsip XLSX yang valid."));
+
+        var totalEntries = view.getUint16(eocdOffset + 10, true);
+        var cdOffset = view.getUint32(eocdOffset + 16, true);
+        var cdPos = cdOffset;
+        var neededFiles = {};
+
+        for (var e = 0; e < totalEntries; e++) {
+          if (cdPos + 46 > bytes.length || view.getUint32(cdPos, true) !== 0x02014b50) break;
+          var method = view.getUint16(cdPos + 10, true);
+          var compSize = view.getUint32(cdPos + 20, true);
+          var nameLen = view.getUint16(cdPos + 28, true);
+          var extraLen = view.getUint16(cdPos + 30, true);
+          var commentLen = view.getUint16(cdPos + 32, true);
+          var localHeaderOffset = view.getUint32(cdPos + 42, true);
+
+          var fileName = decodeUTF8(bytes.slice(cdPos + 46, cdPos + 46 + nameLen));
+          cdPos += 46 + nameLen + extraLen + commentLen;
+
+          if (
+            fileName === "xl/sharedStrings.xml" ||
+            (fileName.indexOf("xl/worksheets/") === 0 && fileName.slice(-4) === ".xml")
+          ) {
+            var localNameLen = view.getUint16(localHeaderOffset + 26, true);
+            var localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+            var dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+            neededFiles[fileName] = { method: method, raw: bytes.slice(dataStart, dataStart + compSize) };
+          }
+        }
+
+        var fileNames = Object.keys(neededFiles);
+        var promises = fileNames.map(function (fname) {
+          var item = neededFiles[fname];
+          if (item.method === 0) {
+            return Promise.resolve({ name: fname, text: stripBOM(decodeUTF8(item.raw)) });
+          } else if (item.method === 8) {
+            if (typeof DecompressionStream === "undefined") {
+              return Promise.reject(new Error("Browser tidak mendukung dekompresi XLSX offline."));
+            }
+            var ds = new DecompressionStream("deflate-raw");
+            var writer = ds.writable.getWriter();
+            writer.write(item.raw);
+            writer.close();
+            return new Response(ds.readable).arrayBuffer().then(function (buf) {
+              return { name: fname, text: stripBOM(decodeUTF8(new Uint8Array(buf))) };
+            });
+          }
+          return Promise.reject(new Error("Metode kompresi ZIP tidak didukung: " + item.method));
+        });
+
+        return Promise.all(promises).then(function (decodedList) {
+          var xmlMap = {};
+          decodedList.forEach(function (d) { xmlMap[d.name] = d.text; });
+
+          var parser = new DOMParser();
+          var sheetXmlText = xmlMap["xl/worksheets/sheet1.xml"];
+          if (!sheetXmlText) {
+            var wsKeys = Object.keys(xmlMap).filter(function (k) { return k.indexOf("xl/worksheets/") === 0; }).sort();
+            if (wsKeys.length > 0) sheetXmlText = xmlMap[wsKeys[0]];
+          }
+          if (!sheetXmlText) throw new Error("Worksheet tidak ditemukan di dalam file XLSX.");
+
+          var sharedStrings = [];
+          if (xmlMap["xl/sharedStrings.xml"]) {
+            var ssDoc = parser.parseFromString(xmlMap["xl/sharedStrings.xml"], "application/xml");
+            var siNodes = getNodesByLocalName(ssDoc, "si");
+            for (var i = 0; i < siNodes.length; i++) {
+              var clone = siNodes[i].cloneNode(true);
+              var rPhList = getNodesByLocalName(clone, "rPh");
+              while (rPhList.length > 0) rPhList[0].parentNode.removeChild(rPhList[0]);
+              var tNodes = getNodesByLocalName(clone, "t");
+              var txt = "";
+              for (var j = 0; j < tNodes.length; j++) txt += tNodes[j].textContent || "";
+              sharedStrings.push(txt);
+            }
+          }
+
+          var sheetDoc = parser.parseFromString(sheetXmlText, "application/xml");
+          var rowNodes = getNodesByLocalName(sheetDoc, "row");
+          var matrix = [];
+
+          for (var r = 0; r < rowNodes.length; r++) {
+            var cNodes = getNodesByLocalName(rowNodes[r], "c");
+            var rowArr = [];
+            for (var c = 0; c < cNodes.length; c++) {
+              var cell = cNodes[c];
+              var ref = cell.getAttribute("r") || "";
+              var colLetters = ref.replace(/[0-9]/g, "");
+              var colIdx = colLetters ? colLettersToIndex(colLetters) : c;
+              var type = cell.getAttribute("t") || "";
+              var val = "";
+
+              if (type === "inlineStr") {
+                var tList = getNodesByLocalName(cell, "t");
+                for (var k = 0; k < tList.length; k++) val += tList[k].textContent || "";
+              } else {
+                var vNode = getNodesByLocalName(cell, "v")[0];
+                var rawV = vNode ? vNode.textContent : "";
+                val = type === "s" ? (sharedStrings[parseInt(rawV, 10)] || "") : rawV;
+              }
+              rowArr[colIdx] = val;
+            }
+            matrix.push(rowArr);
+          }
+          return matrix;
+        });
+      }
+
+      function colLettersToIndex(letters) {
+        var idx = 0;
+        for (var i = 0; i < letters.length; i++) {
+          idx = idx * 26 + (letters.charCodeAt(i) - 64);
+        }
+        return idx - 1;
+      }
+
+      // ================= UTILITIES =================
+      function normalizeItemKey(name) {
+        return String(name || "").replace(/\s+/g, " ").trim().toUpperCase();
+      }
+
+      function setBanner(htmlMsg, type) {
+        var banner = document.getElementById("statusBanner");
+        var text = document.getElementById("statusText");
+        if (text) text.innerHTML = htmlMsg;
+        if (banner) banner.className = "info-banner" + (type ? " " + type : "");
+      }
+
+      function getFieldCI(rec, names) {
+        var keys = Object.keys(rec);
+        for (var i = 0; i < keys.length; i++) {
+          if (names.indexOf(keys[i].trim().toLowerCase()) !== -1) {
+            return rec[keys[i]];
+          }
+        }
+        return "";
+      }
+
+      function normalizeExcelDateToISO(val) {
+        if (val === null || val === undefined || val === "") return "";
+
+        if (val instanceof Date && !isNaN(val.getTime())) {
+          return val.getFullYear() + "-" + String(val.getMonth() + 1).padStart(2, "0") + "-" + String(val.getDate()).padStart(2, "0");
+        }
+
+        if (typeof val === "number" && val > 20000 && val < 90000) {
+          var utcDays = Math.floor(val - 25569);
+          var dt = new Date(utcDays * 86400 * 1000);
+          return dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0") + "-" + String(dt.getUTCDate()).padStart(2, "0");
+        }
+
+        var s = String(val).trim();
+        if (!s) return "";
+
+        var mIso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (mIso) {
+          return mIso[1] + "-" + String(mIso[2]).padStart(2, "0") + "-" + String(mIso[3]).padStart(2, "0");
+        }
+
+        var mDmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (mDmy) {
+          return mDmy[3] + "-" + String(mDmy[2]).padStart(2, "0") + "-" + String(mDmy[1]).padStart(2, "0");
+        }
+
+        return extractISOFromFileName(s);
+      }
+
+      function extractISOFromFileName(fileName) {
+        var s = String(fileName || "");
+        var monthMap = {
+          jan: "01", januari: "01", january: "01",
+          feb: "02", februari: "02", february: "02",
+          mar: "03", maret: "03", march: "03",
+          apr: "04", april: "04",
+          mei: "05", may: "05",
+          jun: "06", juni: "06", june: "06",
+          jul: "07", juli: "07", july: "07",
+          agu: "08", ags: "08", agustus: "08", aug: "08", august: "08",
+          sep: "09", sept: "09", september: "09",
+          okt: "10", oktober: "10", oct: "10", october: "10",
+          nov: "11", november: "11",
+          des: "12", desember: "12", dec: "12", december: "12"
+        };
+
+        var m1 = s.match(/(\d{1,2})[\s_-]+([A-Za-z]+)[\s_-]+(\d{4})/);
+        if (m1) {
+          var mo = monthMap[m1[2].toLowerCase()];
+          if (mo) {
+            return m1[3] + "-" + mo + "-" + String(m1[1]).padStart(2, "0");
+          }
+        }
+
+        var m2 = s.match(/(\d{4})[-_](\d{2})[-_](\d{2})/);
+        if (m2) return m2[1] + "-" + m2[2] + "-" + m2[3];
+
+        var m3 = s.match(/(\d{2})[-_](\d{2})[-_](\d{4})/);
+        if (m3) return m3[3] + "-" + m3[2] + "-" + m3[1];
+
+        return "";
+      }
+
+      function parseFlexNumber(val) {
+        if (typeof val === "number") return isNaN(val) ? 0 : val;
+        if (val === null || val === undefined) return 0;
+        var s = String(val).trim().replace(/rp|\s/gi, "");
+        if (!s) return 0;
+
+        var hasDot = s.indexOf(".") !== -1;
+        var hasComma = s.indexOf(",") !== -1;
+
+        if (hasDot && hasComma) {
+          if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
+            s = s.replace(/\./g, "").replace(",", ".");
+          } else {
+            s = s.replace(/,/g, "");
+          }
+        } else if (hasComma) {
+          if (/^-?\d{1,3}(,\d{3})+$/.test(s)) {
+            s = s.replace(/,/g, "");
+          } else {
+            s = s.replace(",", ".");
+          }
+        } else if (hasDot) {
+          if (/^-?\d{1,3}(\.\d{3}){2,}$/.test(s)) {
+            s = s.replace(/\./g, "");
+          }
+        }
+
+        var n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+      }
+
+      function roundQty(n) {
+        return Math.round((Number(n) || 0) * 1000) / 1000;
+      }
+
+      function formatQty(n) {
+        var val = roundQty(n);
+        if (Math.abs(val) < 0.0001) return "0";
+        var neg = val < 0;
+        var parts = String(Math.abs(val)).split(".");
+        var intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        var res = parts.length > 1 ? (intPart + "," + parts[1]) : intPart;
+        return neg ? ("-" + res) : res;
+      }
+
+      function formatTanggalIndonesia(isoStr) {
+        var bulan = [
+          "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+          "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+        ];
+        var m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return isoStr || "-";
+        var d = parseInt(m[3], 10);
+        var mo = parseInt(m[2], 10) - 1;
+        return String(d).padStart(2, "0") + " " + (bulan[mo] || m[2]) + " " + m[1];
+      }
+
+      function formatDateRangeIndonesia(isoStart, isoEnd) {
+        var m1 = String(isoStart || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        var m2 = String(isoEnd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (m1 && m2 && m1[1] === m2[1] && m1[2] === m2[2]) {
+          return m1[3] + " - " + formatTanggalIndonesia(isoEnd);
+        }
+        return formatTanggalIndonesia(isoStart) + " - " + formatTanggalIndonesia(isoEnd);
+      }
+
+      function formatDateTimeNow() {
+        var now = new Date();
+        var dd = String(now.getDate()).padStart(2, "0");
+        var mm = String(now.getMonth() + 1).padStart(2, "0");
+        var yyyy = now.getFullYear();
+        var hh = String(now.getHours()).padStart(2, "0");
+        var mi = String(now.getMinutes()).padStart(2, "0");
+        return dd + "/" + mm + "/" + yyyy + " " + hh + ":" + mi;
+      }
+
+      function sanitizeFilenamePart(str) {
+        return String(str || "")
+          .replace(/[\\/:*?"<>|]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function escapeHtml(str) {
+        return String(str === null || str === undefined ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+    })();
+  </script>
+</body>
+</html>
